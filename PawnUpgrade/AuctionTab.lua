@@ -71,15 +71,44 @@ end
 
 local function statusText(tooDear)
     if not PU.ActiveScale() then return "Pick your spec first: click Scan." end
-    if A.state == "waiting" then return "Waiting for the auction house. This can take a minute..." end
-    if A.state == "reading" then return ("Reading auctions: %d%%"):format(A.progress) end
-    if A.state == "loading" then return ("Loading items: %d left"):format(A.progress) end
-    if A.state == "checking" then return ("Checking gear for you: %d%%"):format(A.progress) end
+    if A.scanning then return "Scanning..." end
+    if A.state == "checking" then return "Checking gear for you..." end
+    if A.problem then return "|cffff6050" .. A.problem .. "|r" end
     local age = A.Age()
     if not age then return "No scan yet. Click Scan to look for upgrades." end
-    local text = ("%d upgrades, scanned %s"):format(#shown, minutesAgo(age))
+    local text = ("%d upgrades, %s %s"):format(#shown, A.viaAuctionator and "from Auctionator's scan" or "scanned", minutesAgo(age))
     if tooDear > 0 then text = text .. (", %d more over your max price"):format(tooDear) end
     return text
+end
+
+local STEPS = {
+    waiting = "Step 1 of 4: waiting for the auction house",
+    reading = "Step 2 of 4: reading auctions",
+    loading = "Step 3 of 4: loading items",
+    checking = "Step 4 of 4: checking gear for you",
+}
+
+local function thousands(n)
+    local text = tostring(n):reverse():gsub("(%d%d%d)", "%1,"):reverse()
+    return (text:gsub("^,", ""))
+end
+
+local function drawProgress()
+    local bar = frame.progress
+    bar:SetShown(A.scanning and true or false)
+    if not A.scanning then return end
+    local fraction = A.Fraction()
+    bar:SetValue(fraction)
+    bar.percent:SetText(math.floor(fraction * 100) .. "%")
+    bar.step:SetText(A.state == "auctionator" and "Step 1 of 2: Auctionator is scanning"
+        or A.viaAuctionator and "Step 2 of 2: checking gear for you" or STEPS[A.state] or "")
+    if A.state == "auctionator" then
+        bar.count:SetText("Keep the auction house open and don't search meanwhile.")
+    elseif A.state == "waiting" then
+        bar.count:SetText(("%d seconds so far. This can take a minute."):format(A.done))
+    else
+        bar.count:SetText(thousands(A.done) .. " of " .. thousands(A.total))
+    end
 end
 
 local refresh
@@ -172,6 +201,7 @@ refresh = function()
     end
     frame.list:SetHeight(math.max(1, math.min(#shown, MAX_ROWS) * ROW))
     frame.status:SetText(statusText(tooDear))
+    drawProgress()
     local wait = A.WaitLeft()
     local ready = A.state == "idle" and (wait == 0 or not A.HasOffers())
     frame.scan:SetText(A.state == "idle" and not ready and ("Scan in %d min"):format(math.ceil(wait / 60)) or "Scan")
@@ -201,12 +231,35 @@ local function pickSlot(self)
     end)
 end
 
--- Gold, such as 2 or 0.5. Empty means no limit.
-local function readMax(box)
-    local gold = tonumber((box:GetText():gsub(",", ".")))
-    PU.db.auctionMax = gold and gold > 0 and math.floor(gold * 10000 + 0.5) or false
-    box:SetText(PU.db.auctionMax and tostring(PU.db.auctionMax / 10000) or "")
+local function showMax()
+    local silver = math.floor((PU.db.auctionMax or 0) / 100)
+    local gold = math.floor(silver / 100)
+    silver = silver % 100
+    frame.maxGold:SetText(gold > 0 and tostring(gold) or "")
+    frame.maxSilver:SetText(silver > 0 and tostring(silver) or "")
+end
+
+-- Both boxes together are the limit, so 150 silver becomes 1 gold 50. Both empty means no limit.
+local function readMax()
+    local function amount(box) return math.max(0, tonumber((box:GetText():gsub(",", "."))) or 0) end
+    local silver = math.floor(amount(frame.maxGold) * 100 + amount(frame.maxSilver) + 0.5)
+    PU.db.auctionMax = silver > 0 and silver * 100 or false
+    showMax()
     refresh()
+end
+
+local function maxBox(anchor, gap, width, unit)
+    local box = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
+    box:SetSize(width, 20)
+    box:SetPoint("LEFT", anchor, "RIGHT", gap, 0)
+    box:SetAutoFocus(false)
+    box:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    box:SetScript("OnEditFocusLost", readMax)
+    local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    label:SetPoint("LEFT", box, "RIGHT", 4, 0)
+    label:SetText(unit)
+    return box, label
 end
 
 local function build()
@@ -227,30 +280,31 @@ local function build()
         GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
         GameTooltip:SetText("Scan for upgrades")
         GameTooltip:AddLine("Reads every auction and lists the gear that is better than yours, at its lowest buyout. "
-            .. "The game allows this once every 15 minutes, for all your addons together.", 1, 1, 1, true)
+            .. (A.UsesAuctionator() and "Uses Auctionator's scan, so you can do this as often as you like."
+            or "The game allows this once every 15 minutes, for all your addons together."), 1, 1, 1, true)
         GameTooltip:Show()
     end)
     frame.scan:SetScript("OnLeave", function() GameTooltip:Hide() end)
     frame.status = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     frame.status:SetPoint("LEFT", frame.scan, "RIGHT", 12, 0)
+    frame.status:SetWidth(590)
+    frame.status:SetJustifyH("LEFT")
 
     frame.slot = button("All slots", 110)
     frame.slot:SetPoint("TOPLEFT", 62, -36)
     frame.slot:SetScript("OnClick", pickSlot)
     local label = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     label:SetPoint("LEFT", frame.slot, "RIGHT", 14, 0)
-    label:SetText("Max price in gold")
-    frame.max = CreateFrame("EditBox", nil, frame, "InputBoxTemplate")
-    frame.max:SetSize(60, 20)
-    frame.max:SetPoint("LEFT", label, "RIGHT", 10, 0)
-    frame.max:SetAutoFocus(false)
-    frame.max:SetText(PU.db.auctionMax and tostring(PU.db.auctionMax / 10000) or "")
-    frame.max:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    frame.max:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    frame.max:SetScript("OnEditFocusLost", readMax)
+    label:SetText("Max price")
+    local goldLabel, silverLabel
+    frame.maxGold, goldLabel = maxBox(label, 10, 45, "gold")
+    frame.maxSilver, silverLabel = maxBox(goldLabel, 12, 30, "silver")
+    frame.maxGold:SetScript("OnTabPressed", function() frame.maxSilver:SetFocus() end)
+    frame.maxSilver:SetScript("OnTabPressed", function() frame.maxGold:SetFocus() end)
+    showMax()
     frame.ahead = CreateFrame("CheckButton", nil, frame, "UICheckButtonTemplate")
     frame.ahead:SetSize(24, 24)
-    frame.ahead:SetPoint("LEFT", frame.max, "RIGHT", 14, 0)
+    frame.ahead:SetPoint("LEFT", silverLabel, "RIGHT", 14, 0)
     frame.ahead:SetChecked(PU.db.auctionAhead)
     frame.ahead:SetScript("OnClick", function(self)
         PU.db.auctionAhead = self:GetChecked() and true or false
@@ -279,6 +333,30 @@ local function build()
     frame.list = CreateFrame("Frame", nil, scroll)
     frame.list:SetSize(745, 1)
     scroll:SetScrollChild(frame.list)
+
+    -- In the middle of the list, which is empty during a scan.
+    local bar = CreateFrame("StatusBar", nil, frame)
+    frame.progress = bar
+    bar:Hide()
+    bar:SetSize(420, 22)
+    bar:SetPoint("CENTER", 0, 10)
+    bar:SetFrameLevel(scroll:GetFrameLevel() + 10)
+    bar:SetStatusBarTexture("Interface\\TargetingFrame\\UI-StatusBar")
+    bar:SetStatusBarColor(0.2, 0.76, 0.3)
+    bar:SetMinMaxValues(0, 1)
+    local edge = bar:CreateTexture(nil, "BACKGROUND", nil, -1)
+    edge:SetPoint("TOPLEFT", -1, 1)
+    edge:SetPoint("BOTTOMRIGHT", 1, -1)
+    edge:SetColorTexture(0.45, 0.42, 0.35, 1)
+    local trough = bar:CreateTexture(nil, "BACKGROUND")
+    trough:SetAllPoints()
+    trough:SetColorTexture(0.03, 0.03, 0.03, 1)
+    bar.percent = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    bar.percent:SetPoint("CENTER")
+    bar.step = bar:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    bar.step:SetPoint("BOTTOM", bar, "TOP", 0, 8)
+    bar.count = bar:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    bar.count:SetPoint("TOP", bar, "BOTTOM", 0, -8)
 
     frame.buy = button("Buy", 110)
     frame.buy:SetPoint("BOTTOMRIGHT", -8, 8)

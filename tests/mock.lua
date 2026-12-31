@@ -16,6 +16,8 @@ local function widget()
         if key == "Show" then return function(self) self.shown = true end end
         if key == "Hide" then return function(self) self.shown = false end end
         if key == "IsShown" then return function(self) return self.shown end end
+        if key == "SetShown" then return function(self, v) self.shown = v and true or false end end
+        if key == "GetFrameLevel" then return function() return 1 end end
         if key == "SetChecked" then return function(self, v) self.checked = v end end
         if key == "GetChecked" then return function(self) return self.checked end end
         if key == "Enable" then return function(self) self.off = false end end
