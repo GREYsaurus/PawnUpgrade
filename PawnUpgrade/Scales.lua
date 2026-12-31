@@ -86,7 +86,9 @@ function PU.Score(link, name)
     if stats and stats.IsOffHand and banned(name, "IsOffHand") and not PU.OffHandWeaponsBanned(name)
         and type(PawnGetItemValue) == "function" then
         local plain = {}
-        for k, v in pairs(stats) do if k ~= "IsOffHand" then plain[k] = v end end
+        for k, v in pairs(stats) do
+            if k ~= "IsOffHand" then plain[k] = v end
+        end
         local fine, value = pcall(PawnGetItemValue, plain, item.Level, {}, name, false, false, true)
         return fine and tonumber(value) or nil
     end

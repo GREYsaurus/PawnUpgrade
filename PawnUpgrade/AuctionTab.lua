@@ -48,7 +48,11 @@ local function filter()
         result.level = select(5, C_Item.GetItemInfo(result.offer.link)) or 0
         if (not slotFilter or slotOf(result.v) == slotFilter)
             and (PU.db.auctionAhead or result.level <= UnitLevel("player")) then
-            if limit and result.offer.price > limit then tooDear = tooDear + 1 else shown[#shown + 1] = result end
+            if limit and result.offer.price > limit then
+                tooDear = tooDear + 1
+            else
+                shown[#shown + 1] = result
+            end
         end
     end
     table.sort(shown, function(a, b)
@@ -180,7 +184,11 @@ end
 refresh = function()
     if not (frame and frame:IsShown()) then return end
     local tooDear = 0
-    if A.state == "idle" then tooDear = filter() else wipe(shown) end
+    if A.state == "idle" then
+        tooDear = filter()
+    else
+        wipe(shown)
+    end
     for i = 1, math.max(#rows, math.min(#shown, MAX_ROWS)) do
         local result = i <= MAX_ROWS and shown[i] or nil
         local row = rows[i] or makeRow(i)
@@ -191,7 +199,9 @@ refresh = function()
             row.cells.name:SetText((offer.link:gsub("[%[%]]", "")))
             row.cells.slot:SetText(SLOT_NAMES[slotOf(v)] or "")
             row.cells.level:SetText((result.level > UnitLevel("player") and "|cffff6050" or "|cffffffff") .. result.level .. "|r")
-            row.cells.gain:SetText("|cff4dff4d" .. (v.percent and PU.GainText(v) or v.empty and "empty slot" or PU.GainText(v)) .. "|r")
+            local gain = PU.GainText(v)
+            if v.empty and not v.percent then gain = "empty slot" end
+            row.cells.gain:SetText("|cff4dff4d" .. gain .. "|r")
             row.cells.price:SetText(PU.Money(offer.price))
             row.mark:SetShown(offer == selected)
             row:Show()
@@ -322,7 +332,11 @@ local function build()
         text:SetPoint("LEFT")
         text:SetText(column.label)
         head:SetScript("OnClick", function()
-            if sortBy == column.key then descending = not descending else sortBy, descending = column.key, column.key == "gain" end
+            if sortBy == column.key then
+                descending = not descending
+            else
+                sortBy, descending = column.key, column.key == "gain"
+            end
             refresh()
         end)
     end

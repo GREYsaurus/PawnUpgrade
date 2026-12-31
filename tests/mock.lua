@@ -3,7 +3,10 @@ T = { failures = 0, checks = 0, printed = {}, frames = {}, timers = {}, now = 10
 
 function T.check(cond, what)
     T.checks = T.checks + 1
-    if not cond then T.failures = T.failures + 1; print("FAIL: " .. tostring(what)) end
+    if not cond then
+        T.failures = T.failures + 1
+        print("FAIL: " .. tostring(what))
+    end
 end
 function T.eq(a, b, what) T.check(a == b, what .. " (got " .. tostring(a) .. ", expected " .. tostring(b) .. ")") end
 function T.near(a, b, what) T.check(type(a) == "number" and math.abs(a - b) < 1e-6, what .. " (got " .. tostring(a) .. ", expected " .. tostring(b) .. ")") end
@@ -31,7 +34,12 @@ local function widget()
         if type(key) == "string" and key:match("^%u") then return function() end end
     end })
 end
-function CreateFrame(_, name) local f = widget(); T.frames[#T.frames + 1] = f; if name then _G[name] = f end; return f end
+function CreateFrame(_, name)
+    local f = widget()
+    T.frames[#T.frames + 1] = f
+    if name then _G[name] = f end
+    return f
+end
 UIParent, GameTooltip, ItemRefTooltip, Minimap = widget(), widget(), widget(), widget()
 Minimap.GetCenter = function() return 0, 0 end
 Minimap.GetEffectiveScale = function() return 1 end
@@ -39,7 +47,10 @@ function GetCursorPosition() return 0, 50 end
 Settings = {
     RegisterCanvasLayoutCategory = function(p) return { panel = p, GetID = function() return p end } end,
     RegisterAddOnCategory = function() end,
-    OpenToCategory = function(p) p:Show(); p.scripts.OnShow(p) end,
+    OpenToCategory = function(p)
+        p:Show()
+        p.scripts.OnShow(p)
+    end,
 }
 DEFAULT_CHAT_FRAME = { AddMessage = function(_, m) T.printed[#T.printed + 1] = m end }
 SlashCmdList, UISpecialFrames = {}, {}
@@ -52,7 +63,11 @@ function UnitClass() return T.class, T.class, T.classID end
 function hooksecurefunc(tbl, name, fn)
     if type(tbl) == "string" then tbl, name, fn = _G, tbl, name end
     local old = tbl[name]
-    tbl[name] = function(...) local r = { old(...) }; fn(...); return unpack(r) end
+    tbl[name] = function(...)
+        local r = { old(...) }
+        fn(...)
+        return unpack(r)
+    end
 end
 
 -- Runs timers due within `seconds`, in order.
@@ -60,7 +75,9 @@ function T.wait(seconds)
     local stop = T.now + seconds
     while true do
         local pick
-        for i, t in ipairs(T.timers) do if t.at <= stop and (not pick or t.at < T.timers[pick].at) then pick = i end end
+        for i, t in ipairs(T.timers) do
+            if t.at <= stop and (not pick or t.at < T.timers[pick].at) then pick = i end
+        end
         if not pick then break end
         local t = table.remove(T.timers, pick)
         T.now = math.max(T.now, t.at)
@@ -84,16 +101,24 @@ end
 function T.tick(label, on)
     for _, f in ipairs(T.frames) do
         if f.label and f.label:find(label, 1, true) then
-            if on ~= nil then f.checked = on; f.scripts.OnClick(f) end
+            if on ~= nil then
+                f.checked = on
+                f.scripts.OnClick(f)
+            end
             return f
         end
     end
 end
 function T.said(text)
-    for i = #T.printed, 1, -1 do if T.printed[i]:find(text, 1, true) then return true end end
+    for i = #T.printed, 1, -1 do
+        if T.printed[i]:find(text, 1, true) then return true end
+    end
     return false
 end
-wipe = function(t) for k in pairs(t) do t[k] = nil end return t end
+wipe = function(t)
+    for k in pairs(t) do t[k] = nil end
+    return t
+end
 GetRealmName = function() return "Realm" end
 C_SpecializationInfo = { GetActiveSpecGroup = function() return T.group end }
 function T.button(label)

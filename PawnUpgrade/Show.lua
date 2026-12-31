@@ -123,8 +123,8 @@ local function hookDefaultBags()
     end
 end
 
--- Quest rewards: Pawn uses one picture sheet for upgrade, vendor and trinket marks and picks a quarter
--- of it each time. The top left quarter is the upgrade arrow; the other two stay as they are.
+-- quest rewards: Pawn has one picture sheet for upgrade, vendor and trinket marks and shows a quarter of it. the top left
+-- quarter is the upgrade arrow, the other two stay as they are
 local function restyleQuestRewards()
     local rewards = QuestInfoFrame and QuestInfoFrame.rewardsFrame
     for _, button in ipairs(rewards and rewards.RewardButtons or {}) do

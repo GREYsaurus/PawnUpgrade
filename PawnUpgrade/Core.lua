@@ -46,10 +46,14 @@ local function initDB()
     local db = PawnUpgradeDB
     db.spec = db.spec or {} -- [character or character#talent set] = Pawn scale name
     db.keep = db.keep or {} -- [same key] = { [item ID] = true }: taken off by hand, never put back on by us
-    for k, v in pairs(DEFAULTS) do if db[k] == nil then db[k] = v end end
+    for k, v in pairs(DEFAULTS) do
+        if db[k] == nil then db[k] = v end
+    end
     if db.quiet == nil then db.quiet = true end
     db.hide = db.hide or {}
-    for k, v in pairs(HIDE) do if db.hide[k] == nil then db.hide[k] = v end end
+    for k, v in pairs(HIDE) do
+        if db.hide[k] == nil then db.hide[k] = v end
+    end
     db.minimap = db.minimap or { angle = 200, hide = false }
     -- Left over from version 1, which worked through another addon.
     db.asked, db.custom, db.used, db.oneSpecLine = nil, nil, nil, nil

@@ -1,7 +1,7 @@
--- Finds upgrades in the auction house: reads the game's own full list (which it hands out once every
--- 15 minutes, to all addons together), keeps the lowest buyout of each piece of gear, and judges those.
--- With Auctionator installed it uses that addon's scan and prices instead, which have no 15 minute limit.
--- Also looks up one item live and buys it. AuctionTab.lua draws it.
+-- finds upgrades in the auction house: reads the game's full list, keeps the lowest buyout of each piece of gear, and
+-- judges those. also looks up one item live and buys it. AuctionTab.lua draws it
+-- careful: the game only gives that list every 15 minutes, for all addons together. with Auctionator installed it uses
+-- that addon's scan and prices, no limit there
 local _, PU = ...
 
 local WAIT_BETWEEN, SERVER_TIMEOUT = 15 * 60, 60
@@ -22,7 +22,9 @@ local run = 0           -- goes up to stop whatever is still going on
 local lastRead, lastTotal = nil, 0
 local open = false
 
-local function changed() if A.OnChange then A.OnChange() end end
+local function changed()
+    if A.OnChange then A.OnChange() end
+end
 -- A.scanning is true during a real scan, and not while the known offers are only checked again.
 local function setState(state, done, total)
     A.state, A.done, A.total = state, done or 0, total or 0
@@ -77,7 +79,7 @@ end
 
 function A.HasOffers() return offers ~= nil and not partial end
 
--- Judging -------------------------------------------------------------------------------
+-- Judging
 local function finishCheck()
     local best = {}
     for key, offer in pairs(offers) do
@@ -140,7 +142,11 @@ local function check()
             local offer = todo[at]
             at, n = at + 1, n + 1
             local v = judgeOffer(offer)
-            if v == nil then later[#later + 1] = offer else judged[offer.key], done = v, done + 1 end
+            if v == nil then
+                later[#later + 1] = offer
+            else
+                judged[offer.key], done = v, done + 1
+            end
             if started and debugprofilestop() - started > CHECK_MS or n >= 500 then break end
         end
         A.done = done
@@ -163,12 +169,16 @@ function PU.OnVerdictsCleared()
     C_Timer.After(0.5, function()
         recheckPending = false
         if open and A.shown and (A.state == "idle" or A.state == "checking") then
-            if A.HasOffers() then check() else A.Show() end
+            if A.HasOffers() then
+                check()
+            else
+                A.Show()
+            end
         end
     end)
 end
 
--- Auctionator ---------------------------------------------------------------------------
+-- Auctionator
 -- Its prices are kept per item and bonus: "gr:15231:15" is item 15231 with its bonus number 15, and
 -- "15231" is the lowest price of any bonus, or of an item that has none.
 local AUCTIONATOR_SILENT = 60
@@ -330,7 +340,7 @@ function A.Hide()
     A.StopLookup()
 end
 
--- Reading the list ----------------------------------------------------------------------
+-- Reading the list
 local readList
 readList = function()
     local api = C_AuctionHouse
@@ -362,7 +372,11 @@ readList = function()
         lastRead, lastTotal = GetTime(), total
         offers, partial, A.time = found, false, time()
         wipe(judged)
-        if A.shown then check() else setState("idle") end
+        if A.shown then
+            check()
+        else
+            setState("idle")
+        end
     end
 
     local function load()
@@ -489,7 +503,7 @@ local function onList()
     readList()
 end
 
--- One item live, then buying it ---------------------------------------------------------
+-- One item live, then buying it
 -- A.lookup = { offer, step = "search" | "ready" | "buying", auctionID, price }
 local lookupEvents = CreateFrame("Frame")
 local LOOKUP_EVENTS = { "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", "AUCTION_HOUSE_BROWSE_RESULTS_ADDED",
@@ -635,7 +649,7 @@ function A.Buy()
     changed()
 end
 
--- Start ---------------------------------------------------------------------------------
+-- Start
 function PU.StartAuction()
     if not (C_AuctionHouse and C_AuctionHouse.ReplicateItems) then return end
     -- Also when another addon asks: the 15 minutes count for all of them.

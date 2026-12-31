@@ -57,7 +57,11 @@ local function create()
     border:SetSize(53, 53)
     border:SetPoint("TOPLEFT")
     b:SetScript("OnClick", function(_, which)
-        if which == "RightButton" then PU.ShowPicker() else PU.OpenOptions() end
+        if which == "RightButton" then
+            PU.ShowPicker()
+        else
+            PU.OpenOptions()
+        end
     end)
     b:SetScript("OnEnter", showTip)
     b:SetScript("OnLeave", function() GameTooltip:Hide() end)
@@ -77,6 +81,10 @@ function PU.SetMinimapButton(show)
         place()
     end
     if button then
-        if show then button:Show() else button:Hide() end
+        if show then
+            button:Show()
+        else
+            button:Hide()
+        end
     end
 end

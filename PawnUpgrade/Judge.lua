@@ -146,7 +146,10 @@ local function weapon(v, loc, mine, name)
     if loc == TWO_HAND then
         if wearsTwoHand or not (main or off) then return verdict(v, MAIN, mine, main and main.score or 0, main or nil) end
         if melee then
-            if off then v.style = true return v end
+            if off then
+                v.style = true
+                return v
+            end
             return verdict(v, MAIN, mine, main.score, main)
         end
         local pair = (main and main.score or 0) + (off and off.score or bestPartner(HELD, name))
@@ -158,7 +161,10 @@ local function weapon(v, loc, mine, name)
             return verdict(v, MAIN, mine + (melee and 0 or bestPartner(HELD, name)), main.score, main)
         end
         local partner = not melee and HELD[loc] and bestPartner(MAIN_HAND, name) or 0
-        if partner == 0 then v.style = true return v end
+        if partner == 0 then
+            v.style = true
+            return v
+        end
         verdict(v, OFF, mine + partner, main.score, main)
         v.needsMainHand = true
         return v
@@ -185,9 +191,16 @@ local function judge(link, name)
 
     local v = { link = link, scale = name, score = mine, trinket = loc == "INVTYPE_TRINKET", levelOK = PU.LevelOK(link) }
     for _, slot in ipairs(isWeapon and { MAIN, OFF } or SLOTS[loc]) do
-        if GetInventoryItemLink("player", slot) == link then v.worn = true return v end
+        if GetInventoryItemLink("player", slot) == link then
+            v.worn = true
+            return v
+        end
     end
-    if isWeapon then v = weapon(v, loc, mine, name) else v = intoSlots(v, SLOTS[loc], mine, name) end
+    if isWeapon then
+        v = weapon(v, loc, mine, name)
+    else
+        v = intoSlots(v, SLOTS[loc], mine, name)
+    end
     if not v or v.style then return v end
 
     v.effect = PU.HasEffect(link)

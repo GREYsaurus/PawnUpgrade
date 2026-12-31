@@ -22,11 +22,17 @@ local function refresh()
     for _, box in ipairs(boxes) do
         box:SetChecked(box.get() and true or false)
         local usable = not box.usable or box.usable()
-        if usable then box:Enable() else box:Disable() end
+        if usable then
+            box:Enable()
+        else
+            box:Disable()
+        end
         box:SetAlpha(usable and 1 or 0.45)
     end
 end
-PU.RefreshOptions = function() if panel and panel.built and panel:IsShown() then refresh() end end
+PU.RefreshOptions = function()
+    if panel and panel.built and panel:IsShown() then refresh() end
+end
 
 local function checkbox(label, x, y, get, set, usable)
     local box = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")

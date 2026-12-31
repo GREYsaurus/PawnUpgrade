@@ -168,7 +168,11 @@ function PU.StartAutoEquip()
         pcall(f.RegisterEvent, f, event)
     end
     f:SetScript("OnEvent", function(_, event, slot)
-        if event == "PLAYER_EQUIPMENT_CHANGED" then onGearChanged(slot) else PU.QueueSweep() end
+        if event == "PLAYER_EQUIPMENT_CHANGED" then
+            onGearChanged(slot)
+        else
+            PU.QueueSweep()
+        end
     end)
     PU.QueueSweep(5)
 end
