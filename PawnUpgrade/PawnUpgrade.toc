@@ -1,0 +1,25 @@
+## Interface: 16001
+## Title: |cff33c24dPawn|rUpgrade
+## Notes: One answer on your gear. Pick your spec once: tooltips, arrows, quest rewards, loot rolls and auto-equip all use your live Pawn weights.
+## Author: GREYsaurus
+## Version: 2.4.0
+## IconTexture: Interface\Icons\INV_Misc_Gear_01
+## Dependencies: Pawn
+## OptionalDeps: RXPGuides, OneForAll, Baganator
+## SavedVariables: PawnUpgradeDB
+## X-License: MIT
+## Category: Equipment
+
+Core.lua
+Scales.lua
+Judge.lua
+Show.lua
+Toast.lua
+AutoEquip.lua
+Vendor.lua
+Auction.lua
+AuctionTab.lua
+Quiet.lua
+Picker.lua
+Options.lua
+Minimap.lua

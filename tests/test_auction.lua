@@ -1,0 +1,155 @@
+-- The auction house scan, its list and buying, against a stand-in auction house.
+local DIR = ...
+local check, eq, near = T.check, T.eq, T.near
+T.class, T.classID, T.level = "WARRIOR", 1, 24
+local clock = 1000000
+function time() return clock + math.floor(T.now) end
+
+PawnIgnoreStatValue = -1000000
+PawnCommon = { Scales = { W2 = { Values = { Str = 1 }, Provider = "Classic", ProviderActive = true, ClassID = 1, SpecID = 2, LocalizedName = "Warrior: Fury", PerCharacterOptions = {} } } }
+function PawnIsReady() return true end
+function PawnIsScaleVisible() return false end
+
+-- Items: strength comes from the bonus, as with "of the Bandit"
+local ITEMS = { [1] = { "Helm", "INVTYPE_HEAD", 20 }, [2] = { "Late Helm", "INVTYPE_HEAD", 27 }, [3] = { "Far Helm", "INVTYPE_HEAD", 50 },
+    [4] = { "Ore", "" , 1 }, [5] = { "Slow Ring", "INVTYPE_FINGER", 10 }, [6] = { "Plate", "INVTYPE_HEAD", 10, red = true } }
+local STR = { [101] = 6, [102] = 12, [103] = 1 }
+local NAMES = { [101] = "of the Bear", [102] = "of the Tiger", [103] = "of the Owl" }
+local function name(id, bonus) return ITEMS[id][1] .. " " .. NAMES[bonus] end
+local function link(id, bonus, maker) return ("|cnIQ2:|Hitem:%d::::::::24:1488:::1:%d::::::%s|h[%s]|h|r"):format(id, bonus, maker or "", name(id, bonus)) end
+local function parse(l)
+    if type(l) == "number" then return l end
+    local id, bonus = l:match("item:(%d+)::::::::24:1488:::1:(%d+)")
+    return tonumber(id), tonumber(bonus)
+end
+local cached, asked = { [5] = false }, {}
+C_Item = {
+    GetItemInfo = function(l) local id = parse(l); if not id or cached[id] == false then return nil end local i = ITEMS[id]; return i[1], l, 2, 20, i[3], "", "", 1, i[2], 1, 5, 0, 0, 2 end,
+    GetItemInfoInstant = function(l) local id = parse(l); return id, "", "", ITEMS[id] and ITEMS[id][2], 1, 4, 0 end,
+    GetItemSpell = function() end, IsEquippableItem = function() return true end,
+    IsItemDataCachedByID = function(id) return cached[id] ~= false end,
+    RequestLoadItemDataByID = function(id) asked[id] = (asked[id] or 0) + 1 end,
+}
+C_TooltipInfo = { GetHyperlink = function(l)
+    local i, w = ITEMS[(parse(l))], { r = 1, g = 1, b = 1 }
+    return { lines = { { leftText = "x", leftColor = w }, { leftText = "Head", leftColor = w, rightText = "Plate", rightColor = i.red and { r = 1, g = 0.1, b = 0.1 } or w } } }
+end }
+function PawnGetItemData(l) local _, b = parse(l); return { Link = l, Level = 20, Stats = { Str = STR[b] } } end
+function PawnGetSingleValueFromItem(i) local v = i.Stats.Str * PawnCommon.Scales.W2.Values.Str; return v, v end
+local gear = { [1] = link(1, 101), [11] = link(5, 102), [12] = link(5, 102) }
+function GetInventoryItemLink(_, s) return gear[s] end
+function UnitIsDeadOrGhost() return false end
+function CursorHasItem() return false end
+C_Container = { GetContainerNumSlots = function() return 0 end, GetContainerNumFreeSlots = function() return 0 end, GetContainerItemInfo = function() end }
+local gold = 50000
+function GetMoney() return gold end
+C_AddOns = { IsAddOnLoaded = function() return false end }
+
+-- The auction house
+local auctions, listed, requests = {}, {}, 0
+local function auction(id, bonus, price, o)
+    o = o or {}
+    auctions[#auctions + 1] = { id = id, link = link(id, bonus, #auctions), price = price, count = o.count or 1, owner = o.owner or "Someone" }
+end
+auction(1, 102, 9000); auction(1, 102, 7000); auction(1, 101, 100); auction(1, 103, 50); auction(2, 102, 500); auction(3, 102, 500)
+auction(4, 101, 10, { count = 20 }); auction(6, 102, 10); auction(1, 102, 1, { owner = "Tester" }); auction(1, 102, 0)
+for _ = 1, 2500 do auction(4, 101, 10) end
+auction(5, 102, 10); ITEMS[7] = { "Good Ring", "INVTYPE_FINGER", 10 }; STR[104], NAMES[104] = 24, "of Kings"; cached[7] = false; auction(7, 104, 20000)
+local queries, bids, results, ready = {}, {}, {}, true
+C_AuctionHouse = {
+    ReplicateItems = function() requests = requests + 1; listed = auctions end,
+    GetNumReplicateItems = function() return #listed end,
+    GetReplicateItemInfo = function(i) local a = listed[i + 1]; return a.id, 1, a.count, 2, true, 1, "", 0, 0, a.price, 0, nil, nil, a.owner, a.owner, 0, a.id, cached[a.id] ~= false end,
+    GetReplicateItemLink = function(i) return listed[i + 1].link end,
+    IsThrottledMessageSystemReady = function() return ready end,
+    SendBrowseQuery = function(q) queries[#queries + 1] = q.searchString end,
+    GetBrowseResults = function() return { { itemKey = { itemID = 1, itemSuffix = 1 } }, { itemKey = { itemID = 1, itemSuffix = 2 } }, { itemKey = { itemID = 9 } } } end,
+    GetItemKeyInfo = function(k) return { itemName = name(1, k.itemSuffix == 2 and 102 or 101) } end,
+    SendSearchQuery = function(k) queries[#queries + 1] = k end,
+    GetNumItemSearchResults = function() return #results end,
+    GetItemSearchResultInfo = function(_, i) return results[i] end,
+    PlaceBid = function(id, price) bids[#bids + 1] = id .. ":" .. price end,
+}
+AuctionHouseFrame = CreateFrame("Frame"); AuctionHouseFrame.Tabs = { CreateFrame("Frame") }
+AuctionHouseFrame.SetDisplayMode = function() end
+function PanelTemplates_TabResize() end function PanelTemplates_DeselectTab() end function PanelTemplates_SelectTab() end
+
+PawnUpgradeDB = { spec = { ["Tester-Realm"] = "W2" }, autoEquip = false, announce = false, toast = false }
+local PU = T.loadAddon(DIR)
+local A = PU.Auction
+T.fire("ADDON_LOADED", "PawnUpgrade"); T.fire("PLAYER_LOGIN"); T.wait(10)
+
+local f
+local function set(widget, key, fn) rawset(widget, key, fn) end
+local function openTab()
+    T.fire("AUCTION_HOUSE_SHOW"); T.wait(0.1)
+    f = PawnUpgradeAuctionFrame
+    set(f.buy, "SetEnabled", function(self, on) self.on = on end); set(f.scan, "SetEnabled", function(self, on) self.on = on end)
+    PawnUpgradeAuctionTab.scripts.OnClick(); f.scripts.OnShow(f); T.wait(1)
+end
+local function names()
+    local out = {}
+    for _, r in ipairs(A.results) do out[#out + 1] = r.offer.name .. "=" .. r.offer.price end
+    table.sort(out)
+    return table.concat(out, ", ")
+end
+local function rowsShown()
+    local out = {}
+    for _, w in ipairs(T.frames) do if w.cells and w.shown and w.result then out[#out + 1] = w.result.offer.name end end
+    return table.concat(out, ", "), #out
+end
+local function clickRow(n) for _, w in ipairs(T.frames) do if w.cells and w.shown and w.result and w.result.offer.name == n then w.scripts.OnClick(w) return true end end end
+
+-- Scanning ------------------------------------------------------------------------------
+openTab()
+check(f.status.text:find("No scan yet", 1, true), "asks for a scan: " .. f.status.text)
+f.scan.scripts.OnClick(); eq(A.state, "waiting", "waits for the server"); eq(requests, 1, "asks once")
+f.scan.scripts.OnClick(); eq(requests, 1, "a second click does nothing")
+T.fire("REPLICATE_ITEM_LIST_UPDATE"); T.wait(1); eq(A.state, "loading", "waits for unknown items"); eq(asked[7], 1, "asks the game for each once")
+cached[7], cached[5] = nil, nil; T.wait(3)
+eq(A.state, "idle", "done")
+eq(names(), "Good Ring of Kings=20000, Helm of the Tiger=7000, Late Helm of the Tiger=500", "lowest price per bonus; no downgrades, plate, own auctions or bids")
+near(A.results[1].v.percent, 100, "percent"); eq(rowsShown(), "Helm of the Tiger", "1 gold limit and own level by default")
+check(f.status.text:find("1 more over your max price", 1, true), "says what the limit hides: " .. f.status.text)
+check(not f.scan.on and f.scan.text:find("Scan in 15 min", 1, true), "shows the wait: " .. f.scan.text)
+f.max.text = "2,5"; f.max.scripts.OnEditFocusLost(f.max); eq(PU.db.auctionMax, 25000, "max price"); eq(select(2, rowsShown()), 2, "ring now in reach")
+f.max.text = ""; f.max.scripts.OnEditFocusLost(f.max); eq(PU.db.auctionMax, false, "no limit")
+f.ahead.checked = true; f.ahead.scripts.OnClick(f.ahead); eq(select(2, rowsShown()), 3, "next levels too")
+T.fire("REPLICATE_ITEM_LIST_UPDATE"); eq(A.state, "idle", "the same list isn't read again")
+MenuUtil = { CreateContextMenu = function(_, fn) fn(nil, { CreateRadio = function(_, label, _, pick) if label == "Finger" then pick() end end }) end }
+f.slot.scripts.OnClick(f.slot); eq(rowsShown(), "Good Ring of Kings", "slot filter")
+MenuUtil.CreateContextMenu = function(_, fn) fn(nil, { CreateRadio = function(_, label, _, pick) if label == "All slots" then pick() end end }) end
+f.slot.scripts.OnClick(f.slot)
+
+-- Buying --------------------------------------------------------------------------------
+ready = false; check(clickRow("Helm of the Tiger"), "row clicked"); eq(#queries, 0, "waits until the game takes a question")
+ready = true; T.wait(1); eq(queries[1], "Helm of the Tiger", "looks the item up"); check(not f.buy.on, "can't buy yet")
+f.buy.scripts.OnClick(); eq(#bids, 0, "nor by clicking")
+T.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"); eq(queries[2].itemSuffix, 2, "the right bonus")
+results = { { auctionID = 5, buyoutAmount = 60, itemLink = link(1, 101) }, { auctionID = 6, buyoutAmount = 70, itemLink = link(1, 102), containsOwnerItem = true },
+    { auctionID = 7, buyoutAmount = 60000, itemLink = link(1, 102) }, { auctionID = 8, buyoutAmount = nil, itemLink = link(1, 102) } }
+T.fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 1 })
+check(not f.buy.on and f.buyText.text:find("not enough gold", 1, true), "too expensive now"); f.buy.scripts.OnClick(); eq(#bids, 0, "doesn't try")
+results[3].buyoutAmount = 8000; T.fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 1 })
+check(f.buy.on and f.buyText.text:find("80|cffc7c7cfs", 1, true), "live price: " .. f.buyText.text)
+f.buy.scripts.OnClick(); eq(bids[1], "7:8000", "buys that auction at that price"); f.buy.scripts.OnClick(); eq(#bids, 1, "only once")
+T.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 7); check(T.said("bought ") and not names():find("Helm of the Tiger=8000", 1, true), "bought and off the list")
+clickRow("Late Helm of the Tiger"); C_AuctionHouse.GetBrowseResults = function() return {} end
+T.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED"); check(T.said("is not for sale any more"), "sold to someone else"); eq(names(), "Good Ring of Kings=20000", "gone from the list")
+
+-- Gear changes, closing, a /reload ------------------------------------------------------
+gear[1] = link(1, 103); PU.RefreshAll(); T.wait(2); check(names():find("Helm of the Bear=100", 1, true), "worse gear: more upgrades: " .. names())
+T.fire("AUCTION_HOUSE_CLOSED"); eq(A.state, "idle", "closed"); check(A.lookup == nil, "lookup dropped")
+eq(#PU.db.auction["Tester-Realm"].offers, 2, "upgrades saved")
+local before = PawnUpgradeDB
+T.frames, T.timers, listed = {}, {}, {}
+PawnUpgradeDB = before; PU = T.loadAddon(DIR); A = PU.Auction
+T.fire("ADDON_LOADED", "PawnUpgrade"); T.fire("PLAYER_LOGIN"); T.wait(10); openTab()
+eq(names(), "Good Ring of Kings=20000, Helm of the Bear=100", "last scan is back after a /reload")
+f.scan.scripts.OnClick(); eq(requests, 1, "no request inside the 15 minutes"); check(T.said("every 15 minutes"), "says why")
+clock = clock + 1000; f.scan.scripts.OnClick(); eq(requests, 2, "allowed again")
+T.fire("AUCTION_HOUSE_CLOSED"); T.wait(70); eq(A.state, "idle", "closing stops a scan")
+PU.db.auctionTab = false; T.fire("AUCTION_HOUSE_SHOW"); T.wait(1); check(not PawnUpgradeAuctionTab.shown, "tab switched off")
+
+print(T.checks .. " checks, auction house")
+return T.failures
