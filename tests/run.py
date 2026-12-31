@@ -1,7 +1,5 @@
-"""Offline tests. Needs lupa (pip install lupa); runs the game's Lua version, 5.1.
-
-    python tests/run.py                          the addon against small stand-ins
-    python tests/run.py --live <AddOns folder>   also against the installed Pawn's weights (read only)
+"""offline tests, needs lupa: python tests/run.py
+--live <AddOns folder> also checks against the installed Pawn's weights (read only)
 """
 import pathlib
 import sys

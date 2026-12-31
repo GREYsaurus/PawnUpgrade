@@ -1,7 +1,5 @@
--- finds upgrades in the auction house: reads the game's full list, keeps the lowest buyout of each piece of gear, and
--- judges those. also looks up one item live and buys it. AuctionTab.lua draws it
--- careful: the game only gives that list every 15 minutes, for all addons together. with Auctionator installed it uses
--- that addon's scan and prices, no limit there
+-- finds upgrades in the auction house, AuctionTab.lua draws it
+-- careful: the game only gives the full list every 15 minutes, for all addons together. Auctionator's scan has no limit
 local _, PU = ...
 
 local WAIT_BETWEEN, SERVER_TIMEOUT = 15 * 60, 60
@@ -179,8 +177,7 @@ function PU.OnVerdictsCleared()
 end
 
 -- Auctionator
--- Its prices are kept per item and bonus: "gr:15231:15" is item 15231 with its bonus number 15, and
--- "15231" is the lowest price of any bonus, or of an item that has none.
+-- prices are per item and bonus: "gr:15231:15" is item 15231 with bonus 15, "15231" is the cheapest of any bonus
 local AUCTIONATOR_SILENT = 60
 local heard = 0          -- when Auctionator last reported progress
 local processed          -- what it is saving now: [key] = { { price }, ... }
