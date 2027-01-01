@@ -7,7 +7,7 @@ One answer on your gear for **WoW Forever** (interface 16001), part of Grey's Ad
 - **Item tooltips** say how much better or worse an item is, and what it was compared with.
 - **Arrows** on upgrades in the default bags and Baganator, on quest rewards, and on loot rolls.
 - **Auto-equip** puts on upgrades from your bags, out of combat. It never equips something that would bind to you, leaves items alone that you took off yourself, and skips trinkets unless you turn them on.
-- **Pop-up** in the middle of the screen with the percent gain when an upgrade is equipped or lands in your bags. Can be turned off.
+- **Small pop-up** above your character with the percent gain when you or auto-equip put on an upgrade. Can be turned off.
 - **Smallest gain that counts:** 0.1%, 1% (default) or 3%, for everything above.
 - **Auction house tab:** scans every auction and lists the gear that is better than yours, with its gain and lowest buyout. Filter by slot and price, click an item for its current price, and buy it there. With Auctionator installed it uses that addon's scan and prices, so you can scan as often as you like. Without it, the game allows one full scan every 15 minutes, shared by all addons.
 - **Vendors:** sells grey items and repairs, if you turn that on.

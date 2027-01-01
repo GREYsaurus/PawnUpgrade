@@ -26,11 +26,18 @@ local function widget()
         if key == "Enable" then return function(self) self.off = false end end
         if key == "Disable" then return function(self) self.off = true end end
         if key == "SetScript" then return function(self, n, fn) self.scripts[n] = fn end end
+        if key == "HookScript" then return function(self, n, fn)
+            local old = self.scripts[n]
+            self.scripts[n] = function(...)
+                if old then old(...) end
+                fn(...)
+            end
+        end end
         if key == "RegisterEvent" then return function(self, e) self.events[e] = true end end
         if key == "UnregisterEvent" then return function(self, e) self.events[e] = nil end end
         if key == "UnregisterAllEvents" then return function(self) self.events = {} end end
         if key == "CreateFontString" or key == "CreateTexture" then return function() return widget() end end
-        if key == "GetStringHeight" or key == "GetWidth" or key == "GetHeight" or key == "NumLines" then return function() return 12 end end
+        if key == "GetStringHeight" or key == "GetStringWidth" or key == "GetWidth" or key == "GetHeight" or key == "NumLines" then return function() return 12 end end
         if type(key) == "string" and key:match("^%u") then return function() end end
     end })
 end
@@ -40,6 +47,9 @@ function CreateFrame(_, name)
     if name then _G[name] = f end
     return f
 end
+CreateColor = function() return {} end
+ITEM_QUALITY_COLORS = {}
+for quality = 0, 7 do ITEM_QUALITY_COLORS[quality] = { r = 1, g = 1, b = 1, hex = "|cffffffff" } end
 UIParent, GameTooltip, ItemRefTooltip, Minimap = widget(), widget(), widget(), widget()
 Minimap.GetCenter = function() return 0, 0 end
 Minimap.GetEffectiveScale = function() return 1 end

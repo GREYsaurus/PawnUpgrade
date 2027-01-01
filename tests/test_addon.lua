@@ -282,6 +282,9 @@ near(info[1].PercentUpgrade, 0.2, "loot roll pop-up")
 eq(info[1].ExistingItemLink, "helm5", "names the old item")
 eq(PawnIsItemAnUpgrade({ Link = "cloth" }), nil, "no pop-up")
 eq(widgets.pawnupgrade(nil, { itemLink = "helm6" }), true, "Baganator arrow")
+PU.db.arrows = false
+eq(widgets.pawnupgrade(nil, { itemLink = "helm6" }), false, "no Baganator arrow with arrows off")
+PU.db.arrows = true
 local text = tooltip("helm6")
 check(text:find("Textures\\Up:20:20|t +20.0% upgrade", 1, true) and text:find("compared with helm5", 1, true), "tooltip: " .. text)
 check(tooltip("cloth"):find("Textures\\Down:20:20|t", 1, true), "red arrow on a downgrade")
@@ -359,6 +362,17 @@ bag[2] = nil
 loot(3, "helm9")
 eq(gear[1], "helm6", "level too high")
 bag[3] = nil
+-- enchanting what I wear isn't taking something off
+item("helm5Enchanted", 1, "HEAD", { Str = 5, Int = 5 })
+bag, gear = { "helm6" }, { "helm5" }
+T.fire("PLAYER_EQUIPMENT_CHANGED", 1)
+PU.db.keep[PU.SetKey()] = nil
+wear(1, "helm5Enchanted")
+check(next(PU.db.keep[PU.SetKey()] or {}) == nil, "enchanting a worn item doesn't block the upgrade in the bags")
+T.wait(8)
+bag, gear = {}, { "helm6" }
+T.fire("PLAYER_EQUIPMENT_CHANGED", 1)
+PU.db.keep[PU.SetKey()] = nil
 bag[1] = "helm6"
 wear(1, "helm5")
 T.wait(8)
@@ -488,12 +502,50 @@ local toast = PawnUpgradeToast
 bag = { "toastA", "toastB" }
 T.fire("BAG_UPDATE_DELAYED")
 T.wait(8)
-check(toast.shown and toast.gain.text:find("+100.0% upgrade", 1, true), "pop-up shows the percent, even with chat off")
-eq(toast.item.text, "toastA", "and the item")
+check(not toast.shown, "no pop-up for an upgrade that only lands in the bags")
+local function byHand(slot, link)
+    wear(slot, link)
+    T.wait(3)
+end
+local wornBefore, ringsBefore = gear[1], { gear[11], gear[12] }
+bag = {}
+byHand(1, "toastA")
+check(toast.shown and toast.gain.text:find("+100.0% upgrade", 1, true), "pop-up when I put it on, even with chat off: " .. toast.gain.text)
+eq(toast.item.text .. "/" .. toast.note.text, "toastA/Equipped", "and the item")
+bag = { "toastB" }
+byHand(1, "toastB")
+eq(toast.item.text, "toastA", "the next one waits")
+local alpha
+toast.SetAlpha = function(_, value) alpha = value end
+toast.scripts.OnUpdate(toast, 0.5)
+eq(alpha, 1, "fully visible even when a slow frame skips the fade in")
 toast.scripts.OnUpdate(toast, 4)
 eq(toast.item.text, "toastB", "then the next one")
+check(toast.gain.text:find("+50.0% upgrade", 1, true), "against what I wore just before: " .. toast.gain.text)
 toast.scripts.OnUpdate(toast, 4)
 check(not toast.shown, "then goes away")
+byHand(1, "toastA")
+check(not toast.shown, "no pop-up for putting on something worse")
+byHand(1, nil)
+check(not toast.shown, "or for taking it off")
+I.ringLow = { id = 96, loc = "INVTYPE_FINGER", stats = { Str = 4 }, level = 1, bind = 1, quality = 2 }
+I.ringMid = { id = 97, loc = "INVTYPE_FINGER", stats = { Str = 8 }, level = 1, bind = 1, quality = 2 }
+I.ringNew = { id = 98, loc = "INVTYPE_FINGER", stats = { Str = 10 }, level = 1, bind = 1, quality = 2 }
+byHand(11, "ringLow")
+byHand(12, "ringMid")
+PU.ClearToasts()
+bag = { "ringNew" }
+T.fire("BAG_UPDATE_DELAYED")
+T.wait(3)
+bag = {}
+byHand(12, "ringNew")
+check(toast.gain.text:find("+25.0% upgrade", 1, true), "a ring is compared with the finger it went on: " .. toast.gain.text)
+PU.ClearToasts()
+byHand(11, ringsBefore[1])
+byHand(12, ringsBefore[2])
+byHand(1, wornBefore)
+PU.ClearToasts()
+PU.db.keep[PU.SetKey()] = nil
 I.toastC = { id = 93, loc = "INVTYPE_HEAD", stats = { Str = 20 }, level = 1, bind = 1, quality = 2 }
 bag = { "toastC" }
 PU.db.autoEquip = true
@@ -501,7 +553,7 @@ T.fire("BAG_UPDATE_DELAYED")
 T.wait(8)
 eq(gear[1], "toastC", "equipped")
 check(toast.shown and toast.note.text == "Equipped", "pop-up after auto-equip")
-T.tick("Pop-up in the middle", false)
+T.tick("Pop-up when an upgrade", false)
 check(not PU.db.toast and not toast.shown, "switched off")
 I.toastD = { id = 94, loc = "INVTYPE_HEAD", stats = { Str = 30 }, level = 1, bind = 1, quality = 2 }
 bag = { "toastD" }
@@ -526,6 +578,11 @@ T.button("Protection").scripts.OnClick()
 T.group = 1
 eq(PU.ActiveScale(), "W2", "each set keeps its spec")
 for _, c in ipairs({ "status", "help", "options", "quiet", "quiet", "forget", "minimap", "minimap", "" }) do SlashCmdList.PAWNUPGRADE(c) end
+-- two characters with the same first name
+local plainName, oldKey = UnitName, PU.SetKey()
+function UnitName() return "Tester", "Grove" end
+check(PU.SetKey() ~= oldKey and PU.SetKey():find("Tester Grove", 1, true), "the surname counts")
+UnitName = plainName
 T.fire("PLAYER_LOGOUT")
 eq(ofa.gearValue, true, "logout restores OneForAll")
 eq(RXP.settings.profile.enableQuestChoiceRecommendation, true, "and RestedXP")

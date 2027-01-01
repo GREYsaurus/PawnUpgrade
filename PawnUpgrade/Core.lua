@@ -13,7 +13,7 @@ local DEFAULTS = {
     autoEquip = true,
     autoTrinkets = false,  -- trinket effects can't be scored
     announce = true,
-    toast = true,          -- pop-up in the middle of the screen
+    toast = true,          -- small pop-up above your character
     sellJunk = false,
     repair = false,
     auctionTab = true,
@@ -34,11 +34,28 @@ end
 
 -- Each dual spec talent set keeps its own answer.
 function PU.SetKey()
-    local key = UnitName("player") .. "-" .. GetRealmName()
+    -- Forever gives the surname where other versions give the realm
+    local name, surname = UnitName("player")
+    if surname and surname ~= "" then name = name .. " " .. surname end
+    local key = name .. "-" .. GetRealmName()
     local get = C_SpecializationInfo and C_SpecializationInfo.GetActiveSpecGroup
     local ok, group = pcall(get or function() return 1 end)
     group = ok and tonumber(group) or 1
     return group > 1 and (key .. "#" .. group) or key
+end
+
+-- Settings used to be saved without the surname. Moves them to this character, the first one with that name to log in.
+local function moveOldKeys()
+    local name, surname = UnitName("player")
+    if not surname or surname == "" then return end
+    local old = name .. "-" .. GetRealmName()
+    local new = name .. " " .. surname .. "-" .. GetRealmName()
+    for _, saved in ipairs({ PU.db.spec, PU.db.keep, PU.db.auction or {} }) do
+        for _, set in ipairs({ "", "#2" }) do
+            if saved[new .. set] == nil then saved[new .. set] = saved[old .. set] end
+            saved[old .. set] = nil
+        end
+    end
 end
 
 local function initDB()
@@ -103,6 +120,7 @@ local function askIfNeeded()
 end
 
 local function start()
+    moveOldKeys()
     PU.active = true
     PU.InstallDisplays()
     PU.ApplyQuiet()

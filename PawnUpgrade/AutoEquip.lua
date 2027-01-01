@@ -56,9 +56,12 @@ local function whyNot(link, info, v, manual)
     return nil
 end
 
-local function announce(text, link, v, note)
+local function announce(text)
     if PU.db.announce then PU.Print(text) end
-    if PU.db.toast then PU.Toast(link, PU.GainText(v) .. (v.percent and " upgrade" or ""), note) end
+end
+
+local function equippedToast(link, v)
+    if PU.db.toast then PU.Toast(link, PU.GainText(v) .. (v.percent and " upgrade" or ""), "Equipped") end
 end
 
 local function putOn(best)
@@ -79,7 +82,8 @@ local function putOn(best)
         if now and PU.ItemID(now) == id then
             tries[best.link] = nil
             told[id] = true
-            announce("equipped " .. best.link .. " (" .. PU.GainText(best.v) .. ")", best.link, best.v, "Equipped")
+            announce("equipped " .. best.link .. " (" .. PU.GainText(best.v) .. ")")
+            equippedToast(best.link, best.v)
         else
             local kind, cursorID = GetCursorInfo()
             if kind == "item" and cursorID == id then ClearCursor() end
@@ -106,8 +110,7 @@ local function sweep(manual)
         elseif not told[PU.ItemID(link)] then
             told[PU.ItemID(link)] = true
             if not firstLook and reason ~= "you took it off" then
-                announce("upgrade in your bags: " .. link .. " (" .. PU.GainText(v) .. ")" .. (reason and ", not equipped: " .. reason or ""),
-                    link, v, "In your bags" .. (reason and ": " .. reason or ""))
+                announce("upgrade in your bags: " .. link .. " (" .. PU.GainText(v) .. ")" .. (reason and ", not equipped: " .. reason or ""))
             end
         end
     end)
@@ -150,12 +153,36 @@ local function changedByHand(slot)
     if now then keep[PU.ItemID(now)] = nil end
 end
 
+-- I put something on myself. careful, has to run before the verdicts are cleared
+local function toastByHand(slot, link, before)
+    local v = PU.Judge(link) -- the verdict from when it was still in the bags, if it was looked at there
+    if not v then return end
+    if not v.worn and v.slot == slot then
+        if v.upgrade then equippedToast(link, v) end
+        return
+    end
+    -- not looked at before, or it went on the other finger: compare with what was in this slot
+    local isTwoHand = select(4, C_Item.GetItemInfoInstant(link)) == "INVTYPE_2HWEAPON"
+    local wasTwoHand = before and select(4, C_Item.GetItemInfoInstant(before)) == "INVTYPE_2HWEAPON" or false
+    if before and isTwoHand ~= wasTwoHand then return end -- a two-hander against one half of a pair says nothing
+    local theirs = 0
+    if before then theirs = PU.Score(before, v.scale) end
+    if not theirs then return end -- still loading
+    local gain = v.score - theirs
+    local percent = theirs > 0 and gain / theirs * 100 or nil
+    if gain <= 0 or (percent and percent < PU.db.minPercent - 1e-6) then return end
+    equippedToast(link, { score = v.score, gain = gain, percent = percent, empty = not before })
+end
+
 local function onGearChanged(slot)
     local link = GetInventoryItemLink("player", slot)
     if link == lastWorn[slot] then return end
     local before = lastWorn[slot]
     lastWorn[slot] = link
-    if expected[slot] == nil and before and PU.ActiveScale() then changedByHand(slot) end
+    -- the link also changes when I enchant the item, that's not taking it off
+    local sameItem = before and link and PU.ItemID(before) == PU.ItemID(link)
+    if expected[slot] == nil and link and not sameItem and PU.db.toast then toastByHand(slot, link, before) end
+    if expected[slot] == nil and before and not sameItem and PU.ActiveScale() then changedByHand(slot) end
     PU.QueueRefresh()
     PU.QueueSweep()
 end

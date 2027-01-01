@@ -410,5 +410,122 @@ eq(bids[#bids], "21:20", "a twin bonus only when it is an upgrade itself")
 T.fire("AUCTION_HOUSE_CLOSED")
 check(A.problem == nil, "closed clean")
 
+-- A big list: clicking and buying must not go through all of it again
+local big = {}
+for i = 1001, 3250 do
+    ITEMS[i] = { "Big" .. i, i % 2 == 0 and "INVTYPE_HEAD" or "INVTYPE_FINGER", 1 + i % 20 }
+    big["gr:" .. i .. ":1"] = { { price = i } }
+end
+openTab()
+f.scan.scripts.OnClick()
+finish(big)
+T.wait(30)
+eq(#A.results, 2250, "all of them are upgrades")
+local lookups, realInfo = 0, C_Item.GetItemInfo
+C_Item.GetItemInfo = function(l)
+    lookups = lookups + 1
+    return realInfo(l)
+end
+local sorts, realSort = 0, table.sort
+table.sort = function(...)
+    sorts = sorts + 1
+    return realSort(...)
+end
+local function marked()
+    local out = {}
+    for _, w in ipairs(T.frames) do
+        if w.cells and w.shown and w.mark.shown then out[#out + 1] = w.result.offer.name end
+    end
+    return table.concat(out, ", ")
+end
+local first
+for _, w in ipairs(T.frames) do
+    if w.cells and w.shown and w.result then
+        first = w.result.offer
+        break
+    end
+end
+C_AuctionHouse.GetBrowseResults = function() return { { itemKey = { itemID = first.id, itemSuffix = 1 } } } end
+C_AuctionHouse.GetItemKeyInfo = function() return { itemName = first.name } end
+eq(f.gold.text, "Your gold: " .. PU.Money(gold), "shows my gold")
+gold = gold - 12345
+T.fire("PLAYER_MONEY")
+eq(f.gold.text, "Your gold: " .. PU.Money(gold), "and keeps up with it")
+gold = gold + 12345
+clickRow(first.name)
+eq(marked(), first.name, "the clicked row is marked")
+check(f.buyText.text:find("Looking up", 1, true), "looks it up: " .. f.buyText.text)
+T.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+results = { { auctionID = 30, buyoutAmount = first.price, itemLink = first.link } }
+T.fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = first.id })
+check(f.buy.on, "can buy it")
+f.buy.scripts.OnClick()
+check(f.buyText.text:find("Buying", 1, true), "says it's buying: " .. f.buyText.text)
+eq(sorts, 0, "the list isn't sorted again for any of that")
+T.fire("AUCTION_HOUSE_PURCHASE_COMPLETED", 30)
+eq(#A.results, 2249, "bought and off the big list")
+eq(marked(), "", "nothing marked any more")
+eq(sorts, 1, "sorted once without it")
+check(lookups < 10, "levels aren't asked for again: " .. lookups)
+-- only what fits on screen is drawn, and scrolling brings up the rest
+local function places()
+    local low, high, count = nil, nil, 0
+    for _, w in ipairs(T.frames) do
+        if w.cells and w.shown then
+            count = count + 1
+            if not low or w.place < low then low = w.place end
+            if not high or w.place > high then high = w.place end
+        end
+    end
+    return low .. "-" .. high .. " in " .. count
+end
+eq(places(), "1-25 in 25", "draws the top of the list")
+local atPlace = {}
+for _, w in ipairs(T.frames) do
+    if w.cells and w.shown then atPlace[w.place] = w end
+end
+local offset = 24 * 10
+set(f.scroll, "GetVerticalScroll", function() return offset end)
+f.scroll.scripts.OnVerticalScroll(f.scroll, offset)
+eq(places(), "11-35 in 25", "scrolled down 10 rows")
+check(atPlace[15].place == 15, "a row still on screen stays the same one")
+local unique = {}
+for _, w in ipairs(T.frames) do
+    if w.cells and w.shown then
+        check(not unique[w.result], "no item twice")
+        unique[w.result] = true
+        check(w.cells.name.text:find(w.result.offer.name, 1, true), "text matches its item")
+    end
+end
+offset = 24 * 5000
+f.scroll.scripts.OnVerticalScroll(f.scroll, offset)
+eq(places(), "176-200 in 25", "never past the end")
+offset = 0
+f.scroll.scripts.OnVerticalScroll(f.scroll, offset)
+eq(places(), "1-25 in 25", "back at the top")
+eq(sorts, 1, "scrolling doesn't sort")
+-- another price than in the scan
+local second
+for _, w in ipairs(T.frames) do
+    if w.cells and w.shown and w.result then
+        second = w.result.offer
+        break
+    end
+end
+first = second
+clickRow(second.name)
+T.fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+results = { { auctionID = 31, buyoutAmount = 49999, itemLink = second.link } }
+T.fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = second.id })
+eq(sorts, 2, "a new price sorts the list again")
+local priceShown
+for _, w in ipairs(T.frames) do
+    if w.cells and w.shown and w.result and w.result.offer == second then priceShown = w.cells.price.text end
+end
+eq(priceShown or PU.Money(49999), PU.Money(49999), "and shows in its row")
+check(f.buyText.text:find(PU.Money(49999), 1, true), "and next to Buy: " .. f.buyText.text)
+table.sort, C_Item.GetItemInfo = realSort, realInfo
+T.fire("AUCTION_HOUSE_CLOSED")
+
 print(T.checks .. " checks, auction house")
 return T.failures

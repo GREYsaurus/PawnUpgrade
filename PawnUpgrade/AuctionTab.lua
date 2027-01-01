@@ -4,6 +4,7 @@ local A = PU.Auction
 
 local TAB_ID = "PawnUpgrade"
 local ROW, MAX_ROWS = 24, 200
+local DRAWN = 25 -- about 16 rows fit in the window, drawing all 200 froze the game for a moment
 local SLOT_NAMES = { [1] = "Head", [2] = "Neck", [3] = "Shoulder", [15] = "Back", [5] = "Chest", [9] = "Wrist", [10] = "Hands",
     [6] = "Waist", [7] = "Legs", [8] = "Feet", [11] = "Finger", [13] = "Trinket", [16] = "Main hand", [17] = "Off hand", [18] = "Ranged" }
 local SLOT_ORDER = { 1, 2, 3, 15, 5, 9, 10, 6, 7, 8, 11, 13, 16, 17, 18 }
@@ -45,7 +46,10 @@ local function filter()
     wipe(shown)
     local tooDear, limit = 0, PU.db.auctionMax
     for _, result in ipairs(A.results) do
-        result.level = select(5, C_Item.GetItemInfo(result.offer.link)) or 0
+        -- kept on the offer, asking the game for thousands of items on every redraw is slow
+        local offer = result.offer
+        if not offer.level then offer.level = select(5, C_Item.GetItemInfo(offer.link)) end
+        result.level = offer.level or 0
         if (not slotFilter or slotOf(result.v) == slotFilter)
             and (PU.db.auctionAhead or result.level <= UnitLevel("player")) then
             if limit and result.offer.price > limit then
@@ -115,17 +119,14 @@ local function drawProgress()
     end
 end
 
-local refresh
+local refresh, drawLookup
 
 local function makeRow(i)
     local row = CreateFrame("Button", nil, frame.list)
     row:SetSize(745, ROW)
-    row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
-    if i % 2 == 0 then
-        local stripe = row:CreateTexture(nil, "BACKGROUND")
-        stripe:SetAllPoints()
-        stripe:SetColorTexture(1, 1, 1, 0.04)
-    end
+    row.stripe = row:CreateTexture(nil, "BACKGROUND")
+    row.stripe:SetAllPoints()
+    row.stripe:SetColorTexture(1, 1, 1, 0.04)
     row.mark = row:CreateTexture(nil, "BORDER")
     row.mark:SetAllPoints()
     row.mark:SetColorTexture(0.2, 0.76, 0.3, 0.25)
@@ -150,7 +151,7 @@ local function makeRow(i)
         if A.lookup and A.lookup.step == "buying" then return end
         selected = offer
         A.LookUp(offer)
-        refresh()
+        drawLookup()
     end)
     row:SetScript("OnEnter", function(self)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -163,6 +164,7 @@ local function makeRow(i)
 end
 
 local function drawBuy()
+    frame.gold:SetText("Your gold: " .. PU.Money(GetMoney()))
     local job = A.lookup
     local text, usable = "", false
     if job and job.offer == selected then
@@ -181,6 +183,51 @@ local function drawBuy()
     frame.buy:SetEnabled(usable)
 end
 
+-- the marked row and the line with the Buy button, without touching the rest of the list
+drawLookup = function()
+    if not (frame and frame:IsShown()) then return end
+    for _, row in ipairs(rows) do
+        row.mark:SetShown(row.result ~= nil and row.result.offer == selected)
+    end
+    drawBuy()
+end
+
+local function drawRow(row, place)
+    local result = shown[place]
+    row.place, row.result = place, result
+    local v, offer = result.v, result.offer
+    row:SetPoint("TOPLEFT", 0, -(place - 1) * ROW)
+    row.stripe:SetShown(place % 2 == 0)
+    row.icon:SetTexture(select(5, C_Item.GetItemInfoInstant(offer.link)))
+    row.cells.name:SetText((offer.link:gsub("[%[%]]", "")))
+    row.cells.slot:SetText(SLOT_NAMES[slotOf(v)] or "")
+    row.cells.level:SetText((result.level > UnitLevel("player") and "|cffff6050" or "|cffffffff") .. result.level .. "|r")
+    local gain = PU.GainText(v)
+    if v.empty and not v.percent then gain = "empty slot" end
+    row.cells.gain:SetText("|cff4dff4d" .. gain .. "|r")
+    row.cells.price:SetText(PU.Money(offer.price))
+    row.mark:SetShown(offer == selected)
+    row:Show()
+end
+
+-- only the part of the list on screen. scrolling reuses the rows that went out of view
+local function drawRows(all)
+    local count = math.min(#shown, MAX_ROWS)
+    local first = math.floor((frame.scroll:GetVerticalScroll() or 0) / ROW) + 1
+    first = math.max(1, math.min(first, count - DRAWN + 1)) -- still scrolled down when the list just got shorter
+    for place = first, first + DRAWN - 1 do
+        -- a place in the list always gets the same row, so the tooltip under the mouse keeps working
+        local i = (place - 1) % DRAWN + 1
+        local row = rows[i] or makeRow(i)
+        if place > count then
+            row.place, row.result = nil, nil
+            row:Hide()
+        elseif all or row.place ~= place then
+            drawRow(row, place)
+        end
+    end
+end
+
 refresh = function()
     if not (frame and frame:IsShown()) then return end
     local tooDear = 0
@@ -189,26 +236,7 @@ refresh = function()
     else
         wipe(shown)
     end
-    for i = 1, math.max(#rows, math.min(#shown, MAX_ROWS)) do
-        local result = i <= MAX_ROWS and shown[i] or nil
-        local row = rows[i] or makeRow(i)
-        row.result = result
-        if result then
-            local v, offer = result.v, result.offer
-            row.icon:SetTexture(select(5, C_Item.GetItemInfoInstant(offer.link)))
-            row.cells.name:SetText((offer.link:gsub("[%[%]]", "")))
-            row.cells.slot:SetText(SLOT_NAMES[slotOf(v)] or "")
-            row.cells.level:SetText((result.level > UnitLevel("player") and "|cffff6050" or "|cffffffff") .. result.level .. "|r")
-            local gain = PU.GainText(v)
-            if v.empty and not v.percent then gain = "empty slot" end
-            row.cells.gain:SetText("|cff4dff4d" .. gain .. "|r")
-            row.cells.price:SetText(PU.Money(offer.price))
-            row.mark:SetShown(offer == selected)
-            row:Show()
-        else
-            row:Hide()
-        end
-    end
+    drawRows(true)
     frame.list:SetHeight(math.max(1, math.min(#shown, MAX_ROWS) * ROW))
     frame.status:SetText(statusText(tooDear))
     drawProgress()
@@ -344,6 +372,8 @@ local function build()
     local scroll = CreateFrame("ScrollFrame", nil, frame, "UIPanelScrollFrameTemplate")
     scroll:SetPoint("TOPLEFT", 10, -88)
     scroll:SetPoint("BOTTOMRIGHT", -30, 40)
+    scroll:HookScript("OnVerticalScroll", function() drawRows(false) end)
+    frame.scroll = scroll
     frame.list = CreateFrame("Frame", nil, scroll)
     frame.list:SetSize(745, 1)
     scroll:SetScrollChild(frame.list)
@@ -378,12 +408,18 @@ local function build()
     frame.buyText = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     frame.buyText:SetPoint("RIGHT", frame.buy, "LEFT", -12, 0)
 
+    frame.gold = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+    frame.gold:SetPoint("BOTTOMLEFT", 14, 13)
+    frame:RegisterEvent("PLAYER_MONEY")
+    frame:SetScript("OnEvent", function() drawLookup() end)
+
     frame:SetScript("OnShow", function() A.Show() end)
     frame:SetScript("OnHide", function()
         selected = nil
         A.Hide()
     end)
     A.OnChange = refresh
+    A.OnLookup = drawLookup
 end
 
 -- Without LibAHTab (which Auctionator brings along) the tab goes behind the game's own.

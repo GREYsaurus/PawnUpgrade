@@ -214,7 +214,7 @@ local function hookBaganator()
     local api = Baganator and Baganator.API
     if not (api and api.RegisterCornerWidget) then return end
     api.RegisterCornerWidget("PawnUpgrade", "pawnupgrade", function(_, details)
-        if not details.itemLink then return false end
+        if not details.itemLink or not PU.db.arrows then return false end
         return PU.IsUpgrade(details.itemLink, true)
     end, function(button)
         local arrow = button:CreateTexture(nil, "OVERLAY")
@@ -222,7 +222,9 @@ local function hookBaganator()
         return arrow
     end, { corner = "top_left", priority = 1 })
     if api.RegisterUpgradePlugin then
-        api.RegisterUpgradePlugin("PawnUpgrade", "pawnupgrade", function(link) return PU.IsUpgrade(link, true) end)
+        api.RegisterUpgradePlugin("PawnUpgrade", "pawnupgrade", function(link)
+            return PU.db.arrows and PU.IsUpgrade(link, true) or false
+        end)
     end
 end
 

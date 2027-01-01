@@ -23,6 +23,10 @@ local open = false
 local function changed()
     if A.OnChange then A.OnChange() end
 end
+-- only the item being looked up is different, the list isn't. drawing the whole list freezes the game for a moment
+local function lookupChanged()
+    if A.OnLookup then A.OnLookup() end
+end
 -- A.scanning is true during a real scan, and not while the known offers are only checked again.
 local function setState(state, done, total)
     A.state, A.done, A.total = state, done or 0, total or 0
@@ -572,8 +576,11 @@ local function readListings(job)
         end
     end
     if best then
+        local samePrice = job.offer.price == best.buyoutAmount
         job.step, job.auctionID, job.price = "ready", best.auctionID, best.buyoutAmount
         job.offer.price = best.buyoutAmount
+        -- a new price can move it in the list or over the max price
+        if samePrice then return lookupChanged() end
     else
         remove(job.offer)
         A.StopLookup()
@@ -589,7 +596,7 @@ lookupEvents:SetScript("OnEvent", function(_, event, arg1)
         if arg1 ~= "PawnUpgrade" or job.step ~= "buying" then return end
         A.StopLookup()
         PU.Print("the game didn't let the addon buy this. Search for " .. job.offer.link .. " on the auction house's Buy tab.")
-        changed()
+        lookupChanged()
     elseif event == "AUCTION_HOUSE_PURCHASE_COMPLETED" then
         if job.step ~= "buying" or arg1 ~= job.auctionID then return end
         remove(job.offer)
@@ -627,9 +634,9 @@ function A.LookUp(offer)
         if A.lookup ~= job or job.step ~= "search" then return end
         A.StopLookup()
         PU.Print("the auction house didn't answer. Try again in a moment.")
-        changed()
+        lookupChanged()
     end)
-    changed()
+    lookupChanged()
 end
 
 -- Must run straight from the player's click, or the game refuses it.
@@ -641,9 +648,9 @@ function A.Buy()
     C_Timer.After(LOOKUP_TIMEOUT, function()
         if A.lookup ~= job then return end
         A.StopLookup() -- the game shows its own message when a purchase fails
-        changed()
+        lookupChanged()
     end)
-    changed()
+    lookupChanged()
 end
 
 -- Start

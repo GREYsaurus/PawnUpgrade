@@ -87,7 +87,7 @@ local function build()
     setting("On item tooltips", 20, -134, "tooltip")
     setting("Arrows on bags, loot rolls and quest rewards", 20, -158, "arrows")
     setting("Tell me in chat about upgrades", 20, -182, "announce")
-    checkbox("Pop-up in the middle of the screen", 20, -206,
+    checkbox("Pop-up when an upgrade is equipped", 20, -206,
         function() return PU.db.toast end,
         function(on)
             PU.db.toast = on
